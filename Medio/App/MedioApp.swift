@@ -27,8 +27,10 @@ struct MedioApp: App {
                     }
                 }
         }
-        .windowStyle(HiddenTitleBarWindowStyle())
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(width: 1040, height: 650)
         .commands {
+            ComparisonCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About Medio") {
                     NSApplication.shared.orderFrontStandardAboutPanel([
@@ -71,5 +73,33 @@ struct MedioApp_Previews: PreviewProvider {
         ContentView()
             .preferredColorScheme(nil)
             .environmentObject(UpdateChecker())
+    }
+}
+
+private struct ComparisonCommands: Commands {
+    @FocusedObject private var session: ComparisonSession?
+
+    var body: some Commands {
+        CommandMenu("Compare") {
+            Button("Focus Original") { session?.focus(.left) }
+                .keyboardShortcut("1")
+            Button("Focus Revised") { session?.focus(.right) }
+                .keyboardShortcut("2")
+            Divider()
+            Button("Paste as Original") { session?.paste(.left) }
+                .keyboardShortcut("1", modifiers: [.command, .shift])
+            Button("Paste as Revised") { session?.paste(.right) }
+                .keyboardShortcut("2", modifiers: [.command, .shift])
+            Button("Swap Sides") { session?.swap() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            Divider()
+            Group {
+                Button("Next Change") { session?.step(forward: true) }
+                    .keyboardShortcut("g")
+                Button("Previous Change") { session?.step(forward: false) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+            .disabled(session?.comparison.changes.isEmpty != false || session?.isUpdating == true)
+        }
     }
 }

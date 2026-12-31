@@ -1,144 +1,65 @@
 import AppKit
 
-class LineNumberView: NSView {
-    weak var textView: NSTextView? {
-        didSet {
-            // Remove previous observer if any
-            if let oldTextView = oldValue {
-                oldTextView.enclosingScrollView?.contentView.postsBoundsChangedNotifications = false
-                if let layoutManager = oldTextView.layoutManager, let index = layoutManager.textContainers.firstIndex(of: textContainer) {
-                    layoutManager.removeTextContainer(at: index)
-                }
-            }
-
-            if let textView = textView {
-                // Ensure the scroll view's content view posts bounds changed notifications
-                textView.enclosingScrollView?.contentView.postsBoundsChangedNotifications = true
-                NotificationCenter.default.addObserver(
-                    self,
-                    selector: #selector(handleTextViewBoundsChange(_:)),
-                    name: NSView.boundsDidChangeNotification,
-                    object: textView.enclosingScrollView?.contentView
-                )
-
-                // Add text container to layout manager
-                if let layoutManager = textView.layoutManager {
-                    layoutManager.addTextContainer(textContainer)
-                }
-            }
-        }
-    }
-
-    private let font: NSFont = .monospacedSystemFont(ofSize: 14, weight: .regular) // Ensured font size matches
-    private let textContainer: NSTextContainer
-
-    override init(frame frameRect: NSRect) {
-        self.textContainer = NSTextContainer(size: NSSize(width: 0, height: 0))
-        super.init(frame: frameRect)
-        setupTextContainer()
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.clear.cgColor
-    }
-
-    required init?(coder: NSCoder) {
-        self.textContainer = NSTextContainer(size: NSSize(width: 0, height: 0))
-        super.init(coder: coder)
-        setupTextContainer()
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.clear.cgColor
-    }
-
-    private func setupTextContainer() {
-        textContainer.widthTracksTextView = false
-        textContainer.heightTracksTextView = false
-    }
-
-    // Ensure the view uses a flipped coordinate system
-    override var isFlipped: Bool {
-        return true
-    }
-
-    @objc private func handleTextViewBoundsChange(_ notification: Notification) {
-        self.needsDisplay = true
-    }
+/// Draw only visible logical lines. Wrapped fragments don't get another number.
+final class LineNumberView: NSView {
+    weak var editor: NSTextView?
+    var side: DiffSide = .left
+    var lines: [LineDiff] = []
+    var active: Range<Int>?
+    override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
+        guard let editor, let layout = editor.layoutManager,
+              let container = editor.textContainer, !lines.isEmpty else { return }
 
-        guard let textView = self.textView,
-              let layoutManager = textView.layoutManager,
-              let container = textView.textContainer,
-              let content = textView.string as NSString? else {
-            return
+        let origin = editor.textContainerOrigin
+        let rect = editor.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let glyphs = layout.glyphRange(forBoundingRect: rect, in: container)
+        let visible = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var low = 0
+        var high = lines.count
+        while low < high {
+            let mid = (low + high) / 2
+            if NSMaxRange(lines[mid].range) < visible.location {
+                low = mid + 1
+            } else {
+                high = mid
+            }
         }
 
-        // Set the font for line numbers
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: NSColor.secondaryLabelColor
-        ]
-
-        // Use the textView's visibleRect
-        let visibleRect = textView.visibleRect
-
-        // Calculate the range of glyphs that's currently visible
-        let glyphRange = layoutManager.glyphRange(forBoundingRect: visibleRect, in: container)
-        let characterRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-
-        // Enumerate through each line in the visible range
-        let nsString = content as NSString
-        var lineNumber = nsString.substring(to: characterRange.location).components(separatedBy: .newlines).count
-        if lineNumber == 0 {
-            lineNumber = 1
+        let length = editor.string.utf16.count
+        let color: NSColor = side == .left ? .systemRed : .systemGreen
+        for line in lines.dropFirst(low) {
+            let location = line.range.location
+            guard location <= NSMaxRange(visible), location <= length else { break }
+            let fragment: NSRect
+            if location == length {
+                fragment = layout.extraLineFragmentRect
+            } else {
+                let glyph = layout.glyphIndexForCharacter(at: location)
+                fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            }
+            let y = fragment.minY - rect.minY
+            let selected = active?.contains(line.lineNumber) == true
+            let number = "\(line.lineNumber + 1)" as NSString
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: selected ? .bold : .regular),
+                .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor
+            ]
+            let size = number.size(withAttributes: attributes)
+            number.draw(at: NSPoint(x: 39 - size.width, y: y + (fragment.height - size.height) / 2),
+                        withAttributes: attributes)
+            if line.isDifferent {
+                let symbol: NSString = side == .left ? "−" : "+"
+                symbol.draw(at: NSPoint(x: 45, y: y), withAttributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold),
+                    .foregroundColor: color
+                ])
+            }
+            if selected {
+                color.setFill()
+                NSRect(x: 4, y: y, width: 3, height: fragment.height).fill()
+            }
         }
-
-        // Enumerate lines within the visible character range
-        nsString.enumerateSubstrings(in: characterRange, options: [.byLines, .substringNotRequired]) { (substring, lineRange, _, _) in
-            // Get the glyph range for the current line
-            let lineGlyphRange = layoutManager.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
-
-            // Get the line fragment rect for the first glyph in the line
-            let lineFragmentRect = layoutManager.lineFragmentRect(forGlyphAt: lineGlyphRange.location, effectiveRange: nil)
-
-            // Adjust yPosition to account for scrolling
-            let yPosition = lineFragmentRect.origin.y + textView.textContainerInset.height - visibleRect.origin.y
-
-            // Prepare the line number string
-            let lineNumberString = "\(lineNumber)"
-
-            // Calculate the size of the line number string
-            let stringSize = (lineNumberString as NSString).size(withAttributes: attributes)
-
-            // Right align with consistent padding (e.g., 8 pixels)
-            let xPosition = self.bounds.width - stringSize.width - 8
-
-            // Draw the line number string
-            (lineNumberString as NSString).draw(
-                at: NSPoint(x: xPosition, y: yPosition),
-                withAttributes: attributes
-            )
-
-            lineNumber += 1
-        }
-
-        // Handle the case where the text ends with a newline character
-        if nsString.hasSuffix("\n") {
-            let lastGlyphIndex = layoutManager.numberOfGlyphs
-            let lineFragmentRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex - 1, effectiveRange: nil)
-            let yPosition = lineFragmentRect.origin.y + lineFragmentRect.height + textView.textContainerInset.height - visibleRect.origin.y
-
-            let lineNumberString = "\(lineNumber)"
-            let stringSize = (lineNumberString as NSString).size(withAttributes: attributes)
-            let xPosition = self.bounds.width - stringSize.width - 8
-
-            (lineNumberString as NSString).draw(
-                at: NSPoint(x: xPosition, y: yPosition),
-                withAttributes: attributes
-            )
-        }
-    }
-    deinit {
-        // Remove observer to prevent memory leaks
-        NotificationCenter.default.removeObserver(self)
     }
 }

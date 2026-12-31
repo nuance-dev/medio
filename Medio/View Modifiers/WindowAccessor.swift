@@ -1,40 +1,15 @@
 import SwiftUI
-import AppKit
 
 struct WindowAccessor: NSViewRepresentable {
     var appearance: NSAppearance
-    
+
     func makeNSView(context: Context) -> NSView {
-        let nsView = NSView()
-        
-        DispatchQueue.main.async {
-            if let window = nsView.window {
-                window.appearance = appearance
-                
-                // Avoid adding duplicate accessories
-                let alreadyHasAccessory = window.titlebarAccessoryViewControllers.contains { controller in
-                    controller.view is NSHostingView<TitleBarAccessory>
-                }
-                
-                if !alreadyHasAccessory {
-                    let titleBarAccessory = NSTitlebarAccessoryViewController()
-                    let hostingView = NSHostingView(rootView: TitleBarAccessory())
-                    
-                    hostingView.frame.size = hostingView.fittingSize
-                    titleBarAccessory.view = hostingView
-                    titleBarAccessory.layoutAttribute = .trailing
-                    
-                    window.addTitlebarAccessoryViewController(titleBarAccessory)
-                }
-            }
-        }
-        
-        return nsView
+        let view = NSView()
+        DispatchQueue.main.async { view.window?.appearance = appearance }
+        return view
     }
-    
-    func updateNSView(_ nsView: NSView, context: Context) {
-        if let window = nsView.window {
-            window.appearance = appearance
-        }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        view.window?.appearance = appearance
     }
 }

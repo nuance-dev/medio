@@ -19,6 +19,22 @@ Because the world really needed another diff checker.
 
 UPDATE: from v3.0.0 onwards Medio is using the [Differ](https://github.com/tonyarnold/Differ) Swift package
 
+## Comparing text
+
+Start typing in Original, or paste two versions from the clipboard. The **Paste** button becomes **Replace** when the pane has text. It replaces the whole pane. Standard ⌘V edits the selection as usual.
+
+| Action | Shortcut |
+| --- | --- |
+| Focus Original or Revised | ⌘1 or ⌘2 |
+| Paste as Original or Revised | ⇧⌘1 or ⇧⌘2 |
+| Next or previous change | ⌘G or ⇧⌘G |
+| Swap sides | ⇧⌘S |
+| New comparison window | ⌘N |
+
+The change count opens a list of changed line ranges. Click a mark between the panes to jump directly to a change. Both editors scroll to the change without selecting text. **Link Scrolling** optionally keeps both editors at the same percentage as you scroll manually.
+
+Each change groups consecutive edited lines. Minus and plus signs identify the affected sides. Dotted and solid underlines distinguish removed and added text. Comparisons include case, spaces, punctuation and final newlines. CRLF and LF count as the same line break. The text stays in the window, and Medio reads the clipboard only when you paste.
+
 ## 💻 Get it
 
 You can find the .app here:

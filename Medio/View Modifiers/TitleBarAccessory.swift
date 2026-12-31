@@ -16,6 +16,8 @@ struct TitleBarAccessory: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel("Appearance")
+        .accessibilityValue(appearanceManager.appearanceMode.title)
         .help("Appearance: \(appearanceManager.appearanceMode.title) (Click to switch)")
         .contextMenu {
             ForEach(AppearanceMode.allCases) { mode in

@@ -41,3 +41,27 @@ public struct LineDiff: Hashable {
         self.lineNumber = lineNumber
     }
 }
+
+/// Document overview positions share a scale across both sets of logical lines.
+/// The mark is capped so a one-line comparison doesn't paint the entire divider.
+struct ChangeMarker {
+    let change: Change
+    let top: CGFloat
+    let height: CGFloat
+
+    func distance(to y: CGFloat) -> CGFloat {
+        max(0, top - y, y - top - height)
+    }
+}
+
+extension Comparison {
+    func markers(height: CGFloat) -> [ChangeMarker] {
+        let scale = max(0, height - 12) / CGFloat(max(1, original.count + revised.count))
+        return changes.map { change in
+            let position = change.original.lowerBound + change.revised.lowerBound
+            let length = change.original.count + change.revised.count
+            return ChangeMarker(change: change, top: 4 + CGFloat(position) * scale,
+                                height: min(24, max(4, CGFloat(length) * scale)))
+        }
+    }
+}
