@@ -1,5 +1,7 @@
 # Medio - A Free MacOS Diff Checker
 
+> New: [**Anyfile**](https://github.com/nuance-dev/anyfile) opens any file, on Mac, Windows, Linux and in the [browser](https://nuance-dev.github.io/anyfile/desk/). Free and open source.
+
 ![image](https://github.com/user-attachments/assets/bf2e4860-d209-4c17-b74b-592dec01ed5e)
 
 A fast, native and free macOS text comparison tool with real-time diff highlighting and a minimal interface.
